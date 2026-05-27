@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数字炸弹游戏</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#FF3D00',
+                        secondary: '#FF9100',
+                        dark: '#1A1A2E',
+                        light: '#F7F7FF',
+                    },
+                    fontFamily: {
+                        inter: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .bomb-shadow {
+                box-shadow: 0 0 25px rgba(255, 61, 0, 0.8);
+            }
+            .input-glow {
+                box-shadow: 0 0 15px rgba(255, 145, 0, 0.3);
+            }
+            .explode {
+                animation: explode 0.6s ease-out forwards;
+            }
+            .flash {
+                animation: flash 0.2s ease-in-out;
+            }
+            .blackout {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100vw;
+                height: 100vh;
+                background: black;
+                z-index: 9999;
+                opacity: 0;
+                pointer-events: none;
+            }
+            .particles {
+                position: absolute;
+                width: 100%;
+                height: 100%;
+                top: 0;
+                left: 0;
+                pointer-events: none;
+                z-index: 100;
+            }
+        }
+
+        @keyframes flash {
+            0%, 100% { opacity: 0; }
+            50% { opacity: 1; }
+        }
+
+        @keyframes explode {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(4); opacity: 0.8; }
+            100% { transform: scale(7); opacity: 0; }
+        }
+
+        @keyframes particle {
+            0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+            100% { transform: translate(var(--x), var(--y)) rotate(1080deg); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="font-inter min-h-screen bg-gradient-to-br from-dark to-[#2A2A4A] text-light flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+    <div id="blackout" class="blackout"></div>
+    <div class="particles" id="particles"></div>
+
+    <div class="w-full max-w-md bg-[#252545] rounded-2xl shadow-2xl p-6 sm:p-8 transition-all duration-300 relative overflow-hidden z-10">
+        <div class="text-center mb-6">
+            <h1 class="text-[clamp(1.8rem,5vw,2.5rem)] font-bold bg-gradient-to-r from-primary to-secondary text-transparent bg-clip-text mb-2">
+                数字炸弹 💣
+            </h1>
+            <p class="text-gray-300 text-sm sm:text-base">猜1-100之间的数字，猜中就会爆炸！</p>
+        </div>
+        
+        <div id="bomb-container" class="bomb-shadow bg-gradient-to-r from-primary/90 to-secondary/90 w-32 h-32 sm:w-40 sm:h-40 rounded-full mx-auto flex items-center justify-center mb-6 transition-all duration-300">
+            <i class="fa fa-bomb text-4xl sm:text-5xl text-light animate-pulse"></i>
+        </div>
+        
+        <div id="message" class="bg-[#32325A] rounded-lg p-4 mb-6 text-center min-h-[60px] flex items-center justify-center transition-all duration-300">
+            <p class="text-lg font-medium">请输入1-100的数字开始游戏</p>
+        </div>
+        
+        <div class="flex flex-col sm:flex-row gap-3 mb-6">
+            <input type="number" id="guess-input" min="1" max="100" placeholder="输入你的数字" class="flex-1 bg-[#32325A] border-2 border-transparent rounded-lg px-4 py-3 text-lg focus:outline-none focus:border-secondary input-glow transition-all duration-300 placeholder:text-gray-400">
+            <button id="guess-btn" class="bg-gradient-to-r from-primary to-secondary hover:opacity-90 text-white font-bold py-3 px-6 rounded-lg transition-all duration-300 transform hover:scale-105 active:scale-95">提交猜测</button>
+        </div>
+        
+        <div class="mb-6">
+            <h3 class="text-sm font-semibold text-gray-400 mb-2 flex items-center"><i class="fa fa-history mr-2"></i> 历史猜测</h3>
+            <div id="history" class="bg-[#32325A] rounded-lg p-3 min-h-[50px] flex flex-wrap gap-2">
+                <span class="text-gray-400 text-sm">暂无记录</span>
+            </div>
+        </div>
+        
+        <button id="reset-btn" class="w-full bg-[#32325A] hover:bg-[#3C3C6A] text-gray-300 font-medium py-3 rounded-lg transition-all duration-300">
+            <i class="fa fa-refresh mr-2"></i> 重新开始游戏
+        </button>
+    </div>
+    
+    <div class="mt-6 text-gray-400 text-xs text-center z-10">
+        <p>数字炸弹游戏 © 2025</p>
+    </div>
+
+    <script>
+        let secretNumber = generateRandomNumber();
+        let attempts = [];
+        let gameOver = false;
+        
+        const guessInput = document.getElementById('guess-input');
+        const guessBtn = document.getElementById('guess-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const messageEl = document.getElementById('message');
+        const historyEl = document.getElementById('history');
+        const bombContainer = document.getElementById('bomb-container');
+        const particlesContainer = document.getElementById('particles');
+        const blackout = document.getElementById('blackout');
+        
+        function generateRandomNumber() {
+            return Math.floor(Math.random() * 100) + 1;
+        }
+        
+        function showMessage(text, type = 'info') {
+            messageEl.innerHTML = `<p class="text-lg font-medium">${text}</p>`;
+            if (type === 'info') {
+                messageEl.className = 'bg-[#32325A] rounded-lg p-4 mb-6 text-center min-h-[60px] flex items-center justify-center transition-all duration-300';
+            } else if (type === 'success') {
+                messageEl.className = 'bg-green-600/20 border border-green-500/30 rounded-lg p-4 mb-6 text-center min-h-[60px] flex items-center justify-center transition-all duration-300';
+            } else if (type === 'warning') {
+                messageEl.className = 'bg-yellow-600/20 border border-yellow-500/30 rounded-lg p-4 mb-6 text-center min-h-[60px] flex items-center justify-center transition-all duration-300';
+            }
+        }
+        
+        function updateHistory(num) {
+            attempts.push(num);
+            if (attempts.length === 1) historyEl.innerHTML = '';
+            const span = document.createElement('span');
+            span.className = 'bg-[#252545] px-2 py-1 rounded text-sm';
+            span.textContent = num;
+            historyEl.appendChild(span);
+        }
+        
+        function vibrateDevice() {
+            if (navigator.vibrate) {
+                navigator.vibrate([50, 100, 50]);
+            }
+        }
+        
+        function screenBlackout() {
+            blackout.style.opacity = "1";
+            setTimeout(() => {
+                blackout.style.opacity = "0";
+            }, 100);
+        }
+        
+        function createParticles() {
+            const particlesCount = 120;
+            for (let i = 0; i < particlesCount; i++) {
+                const particle = document.createElement('div');
+                const size = Math.random() * 12 + 3;
+                const x = (Math.random() - 0.5) * 600;
+                const y = (Math.random() - 0.5) * 600;
+                const colors = ['#FF3D00', '#FF9100', '#FFEB3B', '#FFFFFF', '#FF5722'];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                
+                particle.style.cssText = `
+                    position: absolute;
+                    width: ${size}px;
+                    height: ${size}px;
+                    background: ${color};
+                    border-radius: 50%;
+                    top: 50%;
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    animation: particle 1.2s ease-out forwards;
+                    --x: ${x}px;
+                    --y: ${y}px;
+                    box-shadow: 0 0 10px ${color};
+                `;
+                particlesContainer.appendChild(particle);
+            }
+        }
+        
+        function triggerExplosion() {
+            screenBlackout();
+            vibrateDevice();
+            bombContainer.classList.add('explode', 'flash');
+            bombContainer.innerHTML = '<i class="fa fa-bomb text-6xl sm:text-7xl text-light"></i>';
+            createParticles();
+            gameOver = true;
+            guessInput.disabled = true;
+            guessBtn.disabled = true;
+            showMessage(`恭喜！你猜对了！数字是 ${secretNumber} 爆炸啦！💥`, 'success');
+        }
+        
+        function handleGuess() {
+            if (gameOver) return;
+            const guess = parseInt(guessInput.value);
+            
+            if (isNaN(guess) || guess < 1 || guess > 100) {
+                showMessage('请输入1-100之间的有效数字！', 'warning');
+                guessInput.value = '';
+                return;
+            }
+            if (attempts.includes(guess)) {
+                showMessage(`你已经猜过 ${guess} 了，换一个数字试试！`, 'warning');
+                guessInput.value = '';
+                return;
+            }
+            
+            updateHistory(guess);
+            
+            if (guess < secretNumber) {
+                showMessage(`太小了！再大一点 ⬆️`, 'info');
+            } else if (guess > secretNumber) {
+                showMessage(`太大了！再小一点 ⬇️`, 'info');
+            } else {
+                triggerExplosion();
+            }
+            guessInput.value = '';
+        }
+        
+        function resetGame() {
+            secretNumber = generateRandomNumber();
+            attempts = [];
+            gameOver = false;
+            
+            guessInput.disabled = false;
+            guessBtn.disabled = false;
+            bombContainer.className = 'bomb-shadow bg-gradient-to-r from-primary/90 to-secondary/90 w-32 h-32 sm:w-40 sm:h-40 rounded-full mx-auto flex items-center justify-center mb-6 transition-all duration-300';
+            bombContainer.innerHTML = '<i class="fa fa-bomb text-4xl sm:text-5xl text-light animate-pulse"></i>';
+            historyEl.innerHTML = '<span class="text-gray-400 text-sm">暂无记录</span>';
+            particlesContainer.innerHTML = '';
+            
+            showMessage('游戏已重置！请输入1-100的数字开始游戏', 'info');
+        }
+        
+        guessBtn.addEventListener('click', handleGuess);
+        resetBtn.addEventListener('click', resetGame);
+        guessInput.addEventListener('keyup', function(e) {
+            if (e.key === 'Enter') handleGuess();
+        });
+        
+        showMessage('请输入1-100的数字开始游戏', 'info');
+    </script>
+</body>
+</html>
